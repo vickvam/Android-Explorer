@@ -1,9 +1,6 @@
 name: YouTube 21.51.370 guest navigation
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/youtube.yml']
 permissions:
   contents: read
 concurrency:
@@ -18,10 +15,13 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest -v
-      - name: Verify public build before launching emulator
+      - name: Verify matching build before launching emulator
+        env:
+          DOWNLOAD: ${{ secrets.YOUTUBE_APK_URL }}
         run: |
+          [[ "$DOWNLOAD" == https://* ]] || { echo 'Set YOUTUBE_APK_URL first'; exit 1; }
           cd "$RUNNER_TEMP"
-          curl -fSL --proto '=https' --max-time 180 --max-filesize 213759873 -o guest.apk 'https://d.apkpure.com/b/APK/com.google.android.youtube?versionCode=1561325216'
+          curl -fsL --proto '=https' --max-time 180 --max-filesize 213759873 -o guest.apk "$DOWNLOAD" || { echo "Download failed. Check expiry and direct HTTPS access."; exit 1; }
           echo 'e1a6f4324d2ba6cdf60a21c3e0d0892f8eecce79a1549b351a3e1c88b546534e  guest.apk' | sha256sum -c -
       - name: Siapkan emulator
         run: |
