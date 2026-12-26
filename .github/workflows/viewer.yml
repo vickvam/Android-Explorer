@@ -26,6 +26,7 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest -v test_explore checks.test_guest
       - run: python3 checks/test_remaining.py
+      - run: python3 checks/test_viewer.py
       - name: Verify matching build before launching emulator
         env:
           DOWNLOAD: ${{ secrets.YOUTUBE_APK_URL }}
