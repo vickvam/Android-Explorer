@@ -21,7 +21,37 @@ jobs:
         run: |
           [[ "$DOWNLOAD" == https://* ]] || { echo 'Set YOUTUBE_APK_URL first'; exit 1; }
           cd "$RUNNER_TEMP"
-          curl -fsL --proto '=https' --max-time 180 --max-filesize 213759873 -o guest.apk "$DOWNLOAD" || { echo "Download failed. Check expiry and direct HTTPS access."; exit 1; }
+          python3 - <<'FETCH'
+          import os, re, subprocess, sys
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import urlencode
+          url = os.environ['DOWNLOAD']
+          match = re.fullmatch(r'https://drive\.google\.com/file/d/([\w-]+)/view.*',url)
+          endpoint = 'https://drive.usercontent.google.com/download'
+          if match:
+              url = endpoint+'?'+urlencode(dict(id=match[1], export='download', confirm='t'))
+          def fetch(target):
+              result = subprocess.run(['curl','-fsL','--proto','=https','--max-time','240',
+                  '--max-filesize','213759873','-o','guest.apk','-w','%{http_code}',target],
+                  capture_output=True)
+              print('HTTP',result.stdout.decode(), 'curl exit',result.returncode)
+              if result.returncode:
+                  sys.exit('Source unavailable or exceeds pinned size')
+          class Form(HTMLParser):
+              def handle_starttag(self,tag,attrs):
+                  d=dict(attrs)
+                  if tag=='input' and d.get('name') in ('confirm','uuid','at','authuser'):
+                      fields[d['name']]=d.get('value','')
+          fetch(url)
+          file=Path('guest.apk')
+          if match and file.stat().st_size<1000000:
+              fields=dict(id=match[1],export='download')
+              Form().feed(file.read_text(errors='replace'))
+              if 'confirm' in fields:
+                  fetch(endpoint+'?'+urlencode(fields))
+          print('Bytes',file.stat().st_size)
+          FETCH
           echo 'e1a6f4324d2ba6cdf60a21c3e0d0892f8eecce79a1549b351a3e1c88b546534e  guest.apk' | sha256sum -c -
       - name: Siapkan emulator
         run: |
@@ -66,9 +96,11 @@ jobs:
           python3 - <<'PYTHON'
           from explore import adb, capture
           import time
+          import xml.etree.ElementTree as ET
 
           app = 'com.google.android.youtube'
           tabs = ['Home','Search','Subscriptions','You','Settings','History','Downloads','Library','Playlists','Sign in','Shorts','Notifications','Help & feedback','General','Accessibility','Try again','Retry','No connection','Explore','Search YouTube']
+          tabs += ['Autoplay','Playback','Video quality preferences','Captions','About','Data saving','Watch on TV','Connected apps','Purchases and memberships','Your data in YouTube','Privacy','Terms of Service','Clear watch history','Turn on notifications','Sign in to YouTube','Try searching to get started','Account','Back','Navigate up','Search with your voice','Incognito','Something went wrong','Get YouTube Premium','Help','Send feedback','Your videos','Your clips','Manage all history','Playbacks','Notifications and activity','Time watched','Appearance','Location','App language','Restricted Mode','Unavailable','Network','Connect to the internet','No internet connection']
           adb('shell','monkey','-p',app,'-c','android.intent.category.LAUNCHER','1')
           time.sleep(8)
           def observe():
@@ -76,10 +108,12 @@ jobs:
               if not screen:
                   raise SystemExit('No accessible screen in target package')
               labels=screen[0]
+              for node in ET.fromstring(adb('exec-out','cat','/sdcard/page.xml')).iter('node'):
+                  if node.get('package')==app:
+                      labels.extend([node.get('content-desc'),node.get('text')])
               print('Visible controls:',[x for x in tabs if x in labels], 'label count:',len(labels))
               return labels
           def tap(label):
-              import xml.etree.ElementTree as ET
               import re
               root=ET.fromstring(adb('exec-out','cat','/sdcard/page.xml'))
               for node in root.iter('node'):
@@ -104,4 +138,6 @@ jobs:
                       if 'Home' not in labels and 'Search' not in labels:
                           adb('shell','input','keyevent',4)
                           labels=observe()
+          if 'General' in labels and 'Settings' not in labels:
+              print('Settings menu detected')
           PYTHON
