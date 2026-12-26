@@ -143,6 +143,7 @@ def restricted():
     settings()
     if not g.tap('General'):return
     inspect('general-controls')
+    g.report('mode diagnostics',[(n.get('checkable'),n.get('checked'),n.get('enabled')) for n in g.screen if any('restricted mode' in v.lower() for v in g.values(n))])
     n=control('Restricted Mode.*')
     if n is None:return
     g.report('restricted control enabled',n.get('enabled')=='true')
@@ -150,6 +151,7 @@ def restricted():
         return [item.get('checked')=='true' for item in g.screen if item.get('checkable')=='true'
                 and g.point(item) and abs(g.point(item)[1]-g.point(n)[1])<.04*g.h]
     initial=switches()
+    g.report("mode switches",initial)
     if initial!=[False] or not hit(n):return
     inspect('restricted-test')
     g.report('guest-only restricted',initial,switches())
@@ -179,7 +181,7 @@ def query(term,tag):
     if not any(n.get('class','').endswith('EditText') and n.get('focused')=='true' for n in g.screen) or not g.foreground():return
     g.sh('input','text',term)
     g.sh('input','keyevent',66)
-    inspect(tag,7)
+    inspect(tag,10)
     labels=strings()
     g.report(tag,'markers',[k for k in ['no results','no videos found','did not match',
         'different keywords','check your spelling','no matches','try searching','no videos',
@@ -192,18 +194,20 @@ def no_results():
     if g.tap('Search',lambda x,y:y<.25):
         inspect('empty-input')
         query('9qzrvbxqj73kvqp2nz54wqx6vf87j34vwx99','empty-result')
-        if hit(control('More options|More actions',lambda x,y:y<.18)):
-            inspect('empty-options')
-        if hit(control('Search filters|Filters')):
-            inspect('empty-filter')
-            if hit(control('Any time')):
-                inspect('upload-period')
-                if hit(control('Last hour')):
-                    inspect('hour-selected')
-                    if hit(control('Apply')):
-                        inspect('filtered-results',6)
-                        g.report('empty notice',any(any(k in v for k in
-                            ['no results','no videos','different keywords','did not match','no matches','try searching','no content']) for v in strings()))
+        import remaining
+        inspect('settled-results',8)
+        if not g.tap('More options',lambda x,y:y<.18):return
+        inspect('empty-options')
+        if not g.tap('Search filters'):return
+        state=inspect('empty-filter')
+        if 'Upload date' not in state:return
+        state,selected=remaining.filter_choice('Upload date',['Last hour','Today'])
+        g.report('filter confirmed',selected)
+        if selected and 'Apply' in state and g.tap('Apply'):
+            for delay in (6,12):
+                inspect('filtered-results',delay)
+                g.report('empty notice',any(any(k in v for k in
+                    ['no results','no videos','different keywords','did not match','no matches','try searching','no content']) for v in strings()))
 
 def route(path,tag):
     g.sh('am','force-stop',g.APP)
@@ -331,7 +335,7 @@ if __name__=='__main__':
     g.sh('settings','put','system','screen_off_timeout','1800000')
     g.sh('input','keyevent','KEYCODE_HOME')
     time.sleep(4)
-    for task in (no_results,voice,restricted,timers,channel,shorts,player):
+    for task in (restricted,timers,no_results,voice):
         g.report('begin',task.__name__)
         try:task()
         except (StopRoute,ValueError,subprocess.SubprocessError,ET.ParseError) as exc:
