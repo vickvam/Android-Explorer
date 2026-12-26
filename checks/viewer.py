@@ -21,6 +21,8 @@ def strings():
 
 def inspect(tag,delay=1.4):
     state=g.snapshot(tag,delay)
+    if not g.screen and tag=='fresh-home':
+        g.report('fresh-home unreadable')
     titles=strings()
     if state & c.GUARD or any('not a bot' in t or 'sign in to confirm' in t for t in titles):
         g.report(tag,'verification required')
@@ -30,10 +32,46 @@ def inspect(tag,delay=1.4):
         raise StopRoute
     return state
 
+def foreground_check():
+    """Handle an emulator lock screen or a recognized system prompt once."""
+    window=g.sh('dumpsys','window')
+    focus=next((s for s in window.splitlines() if 'mCurrentFocus=' in s),'')
+    for package in [g.APP,'com.android.systemui','com.android.permissioncontroller',
+                    'com.google.android.permissioncontroller','com.android.launcher',
+                    'com.google.android.apps.nexuslauncher','com.google.android.gms','com.android.settings']:
+        if package in focus:g.report('focus-owner',package)
+    g.report('focus flags',[k for k in ('Application Error','Not Responding','Keyguard','Splash Screen','PopupWindow','null') if k in focus])
+    if g.APP in focus and 'Not Responding' not in focus:return
+    g.sh('uiautomator','dump','/sdcard/view.xml')
+    root=ET.fromstring(g.adb('exec-out','cat','/sdcard/view.xml'))
+    nodes=list(root.iter('node'))
+    if any(n.get('package')==g.APP and any('sign in to confirm' in t.lower() for t in g.values(n)) for n in nodes):
+        raise StopRoute
+    for n in nodes:
+        pkg=n.get('package')
+        ident=n.get('resource-id','').split('/')[-1]
+        if ((pkg=='android' and ident=='aerr_wait' and 'Wait' in g.values(n))
+                or (pkg in ('com.android.permissioncontroller','com.google.android.permissioncontroller')
+                    and ident=='permission_deny_button' and any('notifications' in v.lower() and 'youtube' in v.lower() for node in nodes for v in g.values(node)))):
+            if g.point(n):
+                g.report('system dialog',ident)
+                g.sh('input','tap',*g.point(n))
+                time.sleep(4)
+                return
+    if 'com.android.systemui' in focus:
+        g.sh('wm','dismiss-keyguard')
+        time.sleep(2)
+
 def home():
     g.sh('am','force-stop',g.APP)
     g.sh('monkey','-p',g.APP,'-c','android.intent.category.LAUNCHER','1')
-    return inspect('fresh-home',8)
+    time.sleep(7)
+    foreground_check()
+    state=inspect('fresh-home',3)
+    if not g.screen:
+        foreground_check()
+        state=inspect('settled-home',5)
+    return state
 
 def back(tag):
     if not g.foreground():raise StopRoute
@@ -198,6 +236,11 @@ def shorts():
 
 if __name__=='__main__':
     g.w,g.h=map(int,re.findall(r'(\d+)x(\d+)',g.sh('wm','size'))[-1])
+    g.sh('input','keyevent','KEYCODE_WAKEUP')
+    g.sh('wm','dismiss-keyguard')
+    g.sh('settings','put','system','screen_off_timeout','1800000')
+    g.sh('input','keyevent','KEYCODE_HOME')
+    time.sleep(4)
     for task in (timers,language,restricted,explore,no_results,channel,player,shorts):
         g.report('begin',task.__name__)
         try:task()
