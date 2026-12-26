@@ -1,0 +1,84 @@
+name: Android Explorer
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Aplikasi
+        type: choice
+        options: [demo, apk]
+        required: true
+      steps:
+        description: Maksimum langkah
+        type: choice
+        options: ['12', '40', '100']
+        required: true
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: explorer-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  explore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest -v
+      - name: Siapkan emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+      - name: Android 34
+        run: |
+          sdkmanager 'system-images;android-34;google_apis;x86_64' 'build-tools;34.0.0' emulator
+          echo no | avdmanager create avd -n test -k 'system-images;android-34;google_apis;x86_64'
+          emulator -avd test -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader > "$RUNNER_TEMP/boot.log" 2>&1 &
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+      - name: Ambil APK sementara
+        if: inputs.mode == 'apk'
+        env:
+          URL: ${{ secrets.APK_URL }}
+          KEY: ${{ secrets.REPORT_PASSWORD }}
+        run: |
+          [[ "$URL" == https://* && ${#KEY} -ge 16 ]] || { echo 'Periksa APK_URL dan REPORT_PASSWORD'; exit 1; }
+          curl -fsL --proto '=https' --max-time 120 --max-filesize 314572800 "$URL" -o "$RUNNER_TEMP/input.apk"
+      - name: Jelajahi
+        env:
+          MODE: ${{ inputs.mode || 'demo' }}
+          LIMIT: ${{ inputs.steps || '12' }}
+        run: |
+          if [[ "$MODE" == apk ]]; then
+            file="$RUNNER_TEMP/input.apk"
+            package=$("$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$file" 2>/dev/null | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")
+            [[ "$package" =~ ^[a-zA-Z][a-zA-Z0-9_.]+$ ]]
+            adb install "$file" > /dev/null 2>&1
+            rm "$file"
+            python3 explore.py "$package" "$LIMIT"
+          else
+            python3 explore.py com.android.settings 3
+            python3 -c 'import json,pathlib as p; d=p.Path("results"); a=json.loads((d/"alur.json").read_text()); n=len(list(d.glob("*.png"))); print(len(a),"steps,",n,"screens, video bytes:",sum(x.stat().st_size for x in d.glob("*.mp4"))); assert n and all(x.read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a")) for x in d.glob("*.png"))' 
+          fi
+      - name: Kemas laporan
+        env:
+          MODE: ${{ inputs.mode || 'demo' }}
+          KEY: ${{ secrets.REPORT_PASSWORD }}
+        run: |
+          if [[ "$MODE" == apk ]]; then
+            [[ ${#KEY} -ge 16 ]]
+            7z a -mhe=on -p"$KEY" report.7z results >/dev/null
+          else
+            7z a report.7z results >/dev/null
+          fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: android-report
+          path: report.7z
+          retention-days: 1
+          if-no-files-found: error
