@@ -10,6 +10,19 @@ Jelajahi aplikasi uji dari HP lewat GitHub Actions. Emulator Android 14 berjalan
 
 Perubahan skrip Python atau workflow di main menjalankan demo dengan menggulir Pengaturan Android hingga tiga tampilan. Buka **Actions → Android Explorer → run terbaru → Artifacts → android-report**. Ekstrak ZIP, lalu report.7z. Buka results/index.html atau lihat PNG langsung.
 
+## Bandingkan Android 14 dan 15 · 26 Desember 2026
+
+[Buka pengujian penonton](https://github.com/vickvam/Android-Explorer/actions/workflows/viewer.yml) · [Lihat perbandingan pertama](https://github.com/vickvam/Android-Explorer/actions/runs/51919926576)
+
+1. Siapkan secret sementara `YOUTUBE_APK_URL` sesuai petunjuk di bawah. Gunakan hanya file yang cocok dengan versi dan sidik jari di workflow.
+2. Pilih **Run workflow**. Opsi **both** menjalankan dua emulator terpisah. Opsi **34** untuk Android 14 dan **35** untuk Android 15.
+3. Setelah semua job melewati **Verify matching build before launching emulator**, hapus secret sementara. Jangan memasukkan kredensial Google.
+4. Pada tiap job buka **Check viewer controls** dan cari `PROBE`. Label `verification required` menghentikan alur terkait. Periksa hasil setiap langkah meskipun job sukses.
+
+Pengujian mencoba mengakses pengingat, bahasa aplikasi, Mode Terbatas, Jelajah, pencarian kosong, channel, video dan Shorts. Pemeriksaan bahasa bisa membuka setelan sistem secara langsung. Pemeriksaan Mode Terbatas hanya mencoba mengaktifkan kontrol yang awalnya mati lalu mengembalikannya pada emulator sekali pakai. Tidak ada perubahan pada HP pengguna. Log hanya mencatat kategori kontrol, status teknis dan pengukuran. Perbedaan antarsesi belum tentu disebabkan oleh versi Android.
+
+Tes lokal tambahan tersedia lewat `python3 checks/test_viewer.py`.
+
 ## Uji YouTube sebagai tamu
 
 [Hasil uji navigasi](https://github.com/vickvam/Android-Explorer/actions/runs/51877567179) · [Jalankan pemeriksaan](https://github.com/vickvam/Android-Explorer/actions/workflows/youtube.yml)
