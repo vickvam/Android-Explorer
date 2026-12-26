@@ -22,8 +22,11 @@ def report(*args):
     print('PROBE',*args,flush=True)
 
 def foreground():
-    return any(APP+'/' in line for line in sh('dumpsys','window','windows').splitlines()
-               if 'mCurrentFocus=' in line or 'mFocusedApp=' in line)
+    focused=[line for line in sh('dumpsys','window').splitlines() if 'mCurrentFocus=' in line]
+    if focused:
+        return APP+'/' in focused[0]
+    return any(APP+'/' in line for line in sh('dumpsys','activity','activities').splitlines()
+               if 'topResumedActivity=' in line)
 
 def values(n):
     return [n.get(k,'').strip() for k in ('text','content-desc') if n.get(k,'').strip()]
@@ -79,7 +82,9 @@ def tap(name,zone=None):
         if not xy or n.get('enabled')!='true' or n.get('checkable')=='true': continue
         if zone and not zone(xy[0]/w,xy[1]/h): continue
         if not any(matches(name,v) or (name=='Comments' and re.fullmatch(r'(?:View |Open )?comments(?:[ ,·]+[\d.,]+[KMB]?)?',v,re.I)) for v in values(n)): continue
-        if not foreground():return False
+        if not foreground():
+            report('focus unavailable',name)
+            return False
         report('tap',name)
         sh('input','tap',*xy)
         return True
@@ -123,14 +128,14 @@ def search():
     start()
     if not tap('Search',lambda x,y:y<.28):return
     snapshot('search-open')
-    if not any(n.get('class','').endswith('EditText') and n.get('focused')=='true' for n in screen):
+    if not any(n.get('class','').endswith('EditText') and n.get('focused')=='true' for n in screen) or not foreground():
         report('no focused search field');return
     sh('input','text','nasa%searth')
     snapshot('type-query')
     if not foreground():return
     sh('input','keyevent',66)
     state=snapshot('results',6)
-    if not screen:return
+    if not screen or 'Sign in to confirm' in state:return
     if tap('Search filters') or tap('Filters') or tap('More options',lambda x,y:y<.15 and x>.8):
         opts=snapshot('search-options')
         if 'Search filters' in opts and 'Sort by' not in opts and tap('Search filters'):
@@ -188,6 +193,8 @@ def shorts():
     state=snapshot('shorts',7)
     sample('shorts')
     if not screen or 'Sign in to confirm' in state:return
+    if not any(v in state for v in ['#reel','Remix','Dislike','Like','Comments','Share','#shorts']):
+        report('shorts player controls unconfirmed')
     first=identity()
     swipe()
     snapshot('shorts-up',4)
@@ -201,6 +208,9 @@ def shorts():
 
 def guest():
     start()
+    if tap('Subscriptions',lambda x,y:y>.72):
+        snapshot('subscriptions-guest')
+        back('subscriptions-back')
     if tap('Notifications',lambda x,y:y<.2):
         snapshot('notification-inbox')
         back('inbox-back')
