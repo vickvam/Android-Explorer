@@ -1,7 +1,14 @@
 name: YouTube 21.51.370 guest navigation
 on:
+  push:
+    branches: [main]
+    paths: ['checks/remaining.py']
   workflow_dispatch:
     inputs:
+      remaining:
+        type: boolean
+        description: Uji lanjutan penonton tanpa akun
+        default: false
       catalog:
         type: boolean
         description: Uji halaman channel, koleksi, setelan dan batas login tanpa transaksi
@@ -109,11 +116,14 @@ jobs:
       - name: Explore guest screens and measure playback
         timeout-minutes: 15
         env:
+          REMAINING: ${{ github.event_name == 'push' || inputs.remaining }}
           CATALOG: ${{ inputs.catalog }}
           SEARCH_ONLY: ${{ inputs.search_only }}
           MENUS_ONLY: ${{ inputs.menus_only }}
         run: |
-          if [[ "$CATALOG" == true ]]; then
+          if [[ "$REMAINING" == true ]]; then
+            python3 -u checks/remaining.py
+          elif [[ "$CATALOG" == true ]]; then
             python3 -u checks/catalog.py
           elif [[ "$SEARCH_ONLY" == true ]]; then
             python3 -u checks/guest.py --search-only
