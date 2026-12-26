@@ -2,6 +2,10 @@ name: YouTube 21.51.370 guest navigation
 on:
   workflow_dispatch:
     inputs:
+      preferences:
+        type: boolean
+        description: Hanya setelan bahasa, pengingat dan feed
+        default: false
       remaining:
         type: boolean
         description: Uji lanjutan penonton tanpa akun
@@ -114,12 +118,15 @@ jobs:
       - name: Explore guest screens and measure playback
         timeout-minutes: 15
         env:
+          PREFERENCES: ${{ inputs.preferences }}
           REMAINING: ${{ inputs.remaining }}
           CATALOG: ${{ inputs.catalog }}
           SEARCH_ONLY: ${{ inputs.search_only }}
           MENUS_ONLY: ${{ inputs.menus_only }}
         run: |
-          if [[ "$REMAINING" == true ]]; then
+          if [[ "$PREFERENCES" == true ]]; then
+            python3 -u checks/remaining.py --settings-only
+          elif [[ "$REMAINING" == true ]]; then
             if [[ "$SEARCH_ONLY" == true || "$MENUS_ONLY" == true ]]; then
               python3 -u checks/remaining.py --search-only
             else
