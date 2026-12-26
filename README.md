@@ -17,7 +17,7 @@ Perubahan skrip Python atau workflow di main menjalankan demo dengan menggulir P
 Gunakan alur khusus ini hanya untuk YouTube 21.51.370 yang cocok dengan SHA-256 di workflow. Android 14 edisi Google Play mendukung instalasi versi tersebut di atas aplikasi bawaan. Pengujian berjalan dengan jaringan aktif dan tanpa akun.
 
 1. Masukkan URL HTTPS langsung atau tautan berbagi Drive yang dapat diunduh tanpa login ke secret `YOUTUBE_APK_URL`. Jangan tempel tautan ke kode atau issue.
-2. Buka **YouTube 21.51.370 guest navigation → Run workflow → main**. Secara bawaan, mode khusus menu aktif. Hapus centang **Hanya pencarian dan menu** untuk menyertakan tautan video dan Shorts, lalu tekan **Run workflow**. Ukuran, SHA-256, tanda tangan, dan versi terpasang diperiksa sebelum pengujian navigasi.
+2. Buka **YouTube 21.51.370 guest navigation → Run workflow → main**. Aktifkan **Fokus pencarian dan filter saja** untuk menguji pencarian secara terpisah. Pilihan ini mendapat prioritas. Secara bawaan, mode khusus menu aktif. Hapus centang **Hanya pencarian dan menu** untuk menyertakan tautan video dan Shorts, lalu tekan **Run workflow**. Ukuran, SHA-256, tanda tangan, dan versi terpasang diperiksa sebelum pengujian navigasi.
 3. Buka **explore → Explore guest screens and measure playback** dan cari `PROBE`. Periksa hasil per langkah walaupun job berwarna hijau.
 4. Hapus secret sementara dan batasi kembali akses sumber setelah pengujian. Workflow ini tidak mengunggah APK, tangkapan layar, rekaman, atau isi halaman.
 
