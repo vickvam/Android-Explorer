@@ -195,10 +195,55 @@ def player():
     g.report('youtube-pinned',any(g.APP in line and 'mode=pinned' in line for line in
             g.sh('dumpsys','activity','activities').splitlines()))
 
+def preferences():
+    """Inspect guest dialogs, including Android's external language chooser."""
+    g.NAMES.extend(['Preferred languages','System default','English (US)','Indonesian',
+                    'Reminder frequency','Hours','Minutes','OK','Set','Bedtime reminder',
+                    'Remind me when it’s bedtime',"Remind me when it's bedtime",
+                    'Remind me when it is bedtime','Start time','End time','Done'])
+    g.ACTIONS.update(['Languages','App language','Preferred languages'])
+    g.start()
+    read('settled')
+    if not g.tap('You',lambda x,y:y>.72):return
+    read('profile')
+    if not g.tap('Settings',lambda x,y:y<.27):return
+    state=read('categories')
+    for page in ('Time management','Playback','General','Languages'):
+        if page not in state or not g.tap(page):continue
+        state=read('prefs-'+page)
+        for i in range(2):
+            for fragment in ['in feeds','in-feed','previews','restricted mode','restricted by',
+                             'bedtime','take a break','language','time limit']:
+                matches=[n for n in g.screen if any(fragment in v.lower() for v in g.values(n))]
+                if matches:g.report('preference',fragment,'present',len(matches),'enabled',
+                                    any(n.get('enabled')=='true' for n in matches))
+            if page not in ('General','Playback') or i:break
+            if 'Playback in feeds' in state:break
+            g.swipe()
+            state=read('scroll-'+page)
+        for choice in ('Remind me to take a break','Playback in feeds','App language','Preferred languages'):
+            if choice not in state or not g.tap(choice):continue
+            dialog=read('dialog-'+choice)
+            if not g.foreground():
+                if choice=='App language':
+                    from xml.etree import ElementTree as ET
+                    try:
+                        root=ET.fromstring(g.adb('exec-out','cat','/sdcard/view.xml'))
+                    except ET.ParseError:return
+                    names={s.lower() for n in root.iter('node') if n.get('package')=='com.android.settings' for s in g.values(n)}
+                    g.report('system languages',[k for k in ('app language','system default','english','english (united states)','indonesia','deutsch','español','français','suggested','all languages') if any(k in v for v in names)])
+                return
+            g.report('dialog details','pickers',sum(n.get('class','').endswith('NumberPicker') for n in g.screen),
+                     'numeric values',sum(t.isdigit() for t in vals()))
+            state=g.back('cancel-dialog')
+            if 'Settings' in state and 'General' in state:break
+        if 'Settings' not in state or 'General' not in state:state=g.back('return-settings')
+
 def run():
     g.w,g.h=map(int,re.findall(r'(\d+)x(\d+)',g.sh('wm','size'))[-1])
     import sys
     tasks=[filters,empty] if '--search-only' in sys.argv else [filters,empty,channel,settings,discover,player,g.shorts]
+    if '--settings-only' in sys.argv:tasks=[preferences]
     for task in tasks:
         g.report('begin',task.__name__)
         try:task()
