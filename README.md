@@ -17,9 +17,23 @@ Perubahan skrip Python atau workflow di main menjalankan demo dengan menggulir P
 Gunakan alur khusus ini hanya untuk YouTube 21.51.370 yang cocok dengan SHA-256 di workflow. Android 14 edisi Google Play mendukung instalasi versi tersebut di atas aplikasi bawaan. Pengujian berjalan dengan jaringan aktif dan tanpa akun.
 
 1. Masukkan URL HTTPS langsung atau tautan berbagi Drive yang dapat diunduh tanpa login ke secret `YOUTUBE_APK_URL`. Jangan tempel tautan ke kode atau issue.
-2. Jalankan **YouTube 21.51.370 guest navigation → Run workflow → main**. Ukuran, SHA-256, tanda tangan, dan versi terpasang diperiksa sebelum pengujian navigasi.
-3. Di log **Guest navigation**, baca `Checking` untuk tindakan yang dicoba dan `Visible controls` untuk label yang terdeteksi setelah tindakan. Hanya label dari daftar yang ditentukan yang dicetak. Status hijau tidak menjamin semua kontrol muncul.
+2. Buka **YouTube 21.51.370 guest navigation → Run workflow → main**. Secara bawaan, mode khusus menu aktif. Hapus centang **Hanya pencarian dan menu** untuk menyertakan tautan video dan Shorts, lalu tekan **Run workflow**. Ukuran, SHA-256, tanda tangan, dan versi terpasang diperiksa sebelum pengujian navigasi.
+3. Buka **explore → Explore guest screens and measure playback** dan cari `PROBE`. Periksa hasil per langkah walaupun job berwarna hijau.
 4. Hapus secret sementara dan batasi kembali akses sumber setelah pengujian. Workflow ini tidak mengunggah APK, tangkapan layar, rekaman, atau isi halaman.
+
+### Cara membaca bukti pengujian
+
+| Penanda log | Makna dan batasnya |
+| --- | --- |
+| `tap` | Tombol ditemukan dan perintah ketuk dikirim. Pastikan layar berikutnya sesuai tujuan. |
+| `UI` | Label yang cocok dengan daftar pemeriksaan. Awalan # menunjukkan potongan nama komponen, bukan bukti fitur berfungsi. |
+| `frameDiff` | Gambar layar berbeda dari sampel sebelumnya. Jam, animasi, atau indikator muat juga bisa memicunya. Gambar diproses di memori runner. |
+| `cards` | Jumlah label unik dengan kata view atau views. Ini hanya petunjuk kasar tentang hasil berbahasa Inggris. |
+| `media` | Dua pengamatan status sesi media Android, posisi milidetik dan laju pemutaran. Status ERROR atau posisi tetap tidak membuktikan video berjalan. |
+| `shorts content counts` | Perbandingan label sebelum geser naik, setelah naik, dan setelah kembali. Perubahan angka belum membuktikan video berikutnya diputar. |
+| `missing` atau `focus unavailable` | Tindakan dilewati karena kontrol tidak cocok atau YouTube tidak terkonfirmasi sebagai aplikasi aktif. |
+
+Skrip mencoba pencarian, filter, tautan video langsung, Shorts, komentar jika tersedia, notifikasi, subscription, profil dan setelan. Tidak ada langkah login, posting, pembelian atau langganan. Jika layanan meminta verifikasi, catat batas tersebut. Aplikasi dapat menawarkan menu yang berbeda menurut bahasa, jaringan, akun, dan konfigurasi server.
 
 ## Uji APK sendiri
 
@@ -47,7 +61,11 @@ Skrip membaca UI Automator, memilih label navigasi tertentu, menggulir dan menco
 
 ## Pengembangan
 
-Jalankan `python3 -m unittest -v` untuk tes lokal. Workflow membatasi satu job hingga 40 menit.
+Jalankan `python3 -m unittest -v test_explore checks.test_guest` untuk tes lokal. Workflow membatasi satu job hingga 40 menit.
+
+### 0.3.0 · 26 Desember 2026 · Pratinjau
+
+Menambahkan pencarian dengan teks, gestur vertikal, pembacaan sesi media dan pengujian bersyarat untuk panel komentar. Tujuh tes tambahan memeriksa kecocokan label, batas layar, tindakan yang dikecualikan, fokus aplikasi, kepemilikan pop-up dan pembacaan status media.
 
 ### 0.2.0 · 26 Desember 2026 · Pratinjau
 
