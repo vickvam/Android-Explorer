@@ -136,6 +136,10 @@ def language():
         'all languages','use system language','languages'] if any(k in v for v in texts)))
 
 def restricted():
+    home()
+    if g.tap('Search',lambda x,y:y<.25):
+        inspect('baseline-input')
+        query('nasa','baseline-search')
     settings()
     if not g.tap('General'):return
     inspect('general-controls')
@@ -149,6 +153,14 @@ def restricted():
     if initial!=[False] or not hit(n):return
     inspect('restricted-test')
     g.report('guest-only restricted',initial,switches())
+    if switches()==[True]:
+        home()
+        if g.tap('Search',lambda x,y:y<.25):
+            inspect('restricted-input')
+            query('nasa','restricted-search')
+        settings()
+        if not g.tap('General'):return
+        inspect('check-restricted')
     if switches()==[True] and hit(control('Restricted Mode.*')):
         inspect('restricted-restored')
         g.report('restored',switches()==initial)
@@ -179,7 +191,19 @@ def no_results():
     home()
     if g.tap('Search',lambda x,y:y<.25):
         inspect('empty-input')
-        query('qxzzvkt9875483291wkrjdzxq','empty-result')
+        query('9qzrvbxqj73kvqp2nz54wqx6vf87j34vwx99','empty-result')
+        if hit(control('More options|More actions',lambda x,y:y<.18)):
+            inspect('empty-options')
+        if hit(control('Search filters|Filters')):
+            inspect('empty-filter')
+            if hit(control('Any time')):
+                inspect('upload-period')
+                if hit(control('Last hour')):
+                    inspect('hour-selected')
+                    if hit(control('Apply')):
+                        inspect('filtered-results',6)
+                        g.report('empty notice',any(any(k in v for k in
+                            ['no results','no videos','different keywords','did not match','no matches','try searching','no content']) for v in strings()))
 
 def route(path,tag):
     g.sh('am','force-stop',g.APP)
@@ -196,24 +220,90 @@ def channel():
         g.report('order',label,'new labels',len(g.identity()-before),'ages',
                  sorted({k for k in ['hours ago','days ago','months ago','years ago']
                          if any(k in v for v in strings())}))
-    if hit(control('Search (?:this )?channel',lambda x,y:y<.3)):
-        inspect('channel-input')
-        query('mars','channel-results')
-    else:g.report('no scoped search control')
-
 def player():
     state=route('watch?v=jNQXAC9IVRw','video')
     g.sample('initial')
     if 'PLAYING' not in g.media()[0] or not g.foreground():return
-    for key in ['MEDIA_PAUSE','MEDIA_PLAY']:
+    # Only touch the player after the app actually starts playback.
+    for label in ('Pause','Play'):
         if not g.foreground():return
-        g.sh('input','keyevent','KEYCODE_'+key)
-        time.sleep(1)
-        g.sample(key)
-    if not g.foreground():return
-    g.sh('input','keyevent','KEYCODE_HOME')
-    g.sample('background')
-    g.report('pip',any('mode=pinned' in l and g.APP in l for l in g.sh('dumpsys','activity','activities').splitlines()))
+        if control(label) is None:
+            g.sh('input','tap',g.w//2,int(g.h*.16))
+            inspect('overlay',.2)
+        if not hit(control(label,lambda x,y:y<.45)):
+            g.report('missing',label)
+            break
+        g.sample(label)
+        inspect('after-'+label,.2)
+    if g.media()[0]!='PLAYING':return
+    first=g.identity()
+    time.sleep(22)
+    inspect('autoplay')
+    g.report('autoplay changed labels',len(first-g.identity()),g.media())
+    for menu in ['Quality.*','Subtitles/CC.*|Captions.*','Audio track.*']:
+        if not g.foreground():return
+        if control('Settings',lambda x,y:y<.4) is None:
+            g.sh('input','tap',g.w//2,int(g.h*.16))
+            inspect('player-menu',.2)
+        if not hit(control('Settings',lambda x,y:y<.4)):break
+        inspect('options')
+        if hit(control(menu)):
+            inspect('choices-'+menu)
+            if 'Quality' in menu:
+                def resolution():
+                    return sorted({m for v in strings() for m in re.findall(r'\b(?:144|240|360|480|720|1080|1440|2160)p\b',v)})
+                g.report('normal network',resolution())
+                back('quality-close')
+                try:
+                    if 'OK' in g.adb('emu','network','speed','edge').decode():
+                        time.sleep(12)
+                        inspect('slow-network')
+                        if g.foreground() and g.media()[0]=='PLAYING':
+                            g.sh('input','tap',g.w//2,int(g.h*.16))
+                            inspect('slow-controls',.2)
+                            if hit(control('Settings',lambda x,y:y<.4)):
+                                inspect('slow-options')
+                                g.report('limited network',resolution())
+                                back('normal-controls')
+                finally:
+                    g.adb('emu','network','speed','full')
+            elif 'Audio' in menu and hit(control('Spanish|French|Indonesian')):
+                inspect('alternate-track')
+            elif 'Subtitles' in menu and hit(control('Auto-translate')):
+                inspect('translations')
+                if hit(control('Indonesian')):inspect('translated-cc')
+            else:back('return-player')
+        else:back('close-options')
+    if hit(control('Comments.*')):
+        inspect('comments-panel')
+        if hit(control('Translate to English')):
+            inspect('comment-translation')
+            g.report('show original',control('Show original') is not None)
+        back('close-comments')
+    if hit(control('Description|Show more')):
+        inspect('description')
+        if not control('Show transcript'):
+            g.swipe()
+            inspect('description-more')
+        if hit(control('Show transcript')):
+            inspect('transcript')
+            if hit(control(r'0:[1-5]\d')):
+                g.sample('transcript-jump')
+
+def voice():
+    home()
+    if not g.tap('Search',lambda x,y:y<.25):return
+    inspect('voice-input')
+    if not hit(control('Search with your voice|Voice search|Search by voice')):
+        g.report('voice control absent')
+        return
+    time.sleep(2)
+    g.sh('uiautomator','dump','/sdcard/voice.xml')
+    nodes=list(ET.fromstring(g.adb('exec-out','cat','/sdcard/voice.xml')).iter('node'))
+    prompt=[v.lower() for n in nodes if n.get('package','').endswith('.permissioncontroller') for v in g.values(n)]
+    g.report('voice permission dialog',any('record audio' in v or 'microphone' in v for v in prompt),
+             'one time option',any('only this time' in v for v in prompt))
+    if not prompt:inspect('voice-response')
 
 def shorts():
     home()
@@ -241,7 +331,7 @@ if __name__=='__main__':
     g.sh('settings','put','system','screen_off_timeout','1800000')
     g.sh('input','keyevent','KEYCODE_HOME')
     time.sleep(4)
-    for task in (timers,language,restricted,explore,no_results,channel,player,shorts):
+    for task in (no_results,voice,restricted,timers,channel,shorts,player):
         g.report('begin',task.__name__)
         try:task()
         except (StopRoute,ValueError,subprocess.SubprocessError,ET.ParseError) as exc:
