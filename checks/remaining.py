@@ -43,10 +43,48 @@ def search(query):
 def empty():
     state=search('qzxvjknpwmtrzqxx581049273')
     if not state or state&guard:return
-    read('empty-check',3)
-    for marker in ('no results','no videos found','try different','check your spelling',
+    read('empty-check',5)
+    g.report('query-present',any('qzxvjknp' in t for t in vals()))
+    g.report('rendered-message-count',sum(len(t)>10 for t in vals()))
+    for marker in ('no results','no videos found','no matches','no matching','try a different','try different','found for','try using','try other','couldn’t find','did not match','check the spelling','check your spelling',
                    'try searching','fewer keywords','did you mean','showing results'):
         if any(marker in v for v in vals()):g.report('empty-marker',marker)
+
+def row_target(field):
+    label=next((g.point(n) for n in g.screen if field in g.values(n) and g.point(n)),None)
+    if not label:return None
+    x,y=label
+    choices=[]
+    for n in g.screen:
+        pos=g.point(n)
+        if not pos or abs(pos[1]-y)>.018*g.h:continue
+        if pos[0]<=x or n.get('enabled')!='true':continue
+        if n.get('clickable')=='true' or n.get('class','').endswith('Spinner'):
+            choices.append(pos)
+    return max(choices) if choices else (int(.68*g.w),y)
+
+def filter_choice(field,choices):
+    target=row_target(field)
+    if not target or not g.foreground():return set(),False
+    g.sh('input','tap',*target)
+    state=read(field+'-options')
+    for key in choices:
+        for n in g.screen:
+            if not any(key.casefold()==v.casefold() for v in g.values(n)):continue
+            if not g.point(n) or not g.foreground():continue
+            g.report('choosing',key)
+            g.sh('input','tap',*g.point(n))
+            state=read(field+'-selected')
+            return state,'Apply' in state and any(key.casefold() in v for v in vals())
+    if 'Apply' not in state:state=g.back('close-list')
+    return state,False
+
+def card_stats():
+    for t in set(vals()):
+        if 'view' not in t and 'ago' not in t:continue
+        age=re.search(r'(\d+) (second|minute|hour|day|week|month|year)s? ago',t)
+        length=re.findall(r'(\d+) (hour|minute|second)s?(?! ago)',t)
+        if age or length:g.report('card age',age.groups() if age else None,'duration',length[:3])
 
 def filters():
     state=search('nasa%searth')
@@ -57,14 +95,17 @@ def filters():
     if 'Search filters' in state and 'Apply' not in state and g.tap('Search filters'):
         state=read('filter-open')
     if not {'Duration','Apply','Upload date'}<=state:return
+    applied=[]
     for field,choices in [('Upload date',['This year','This month','This week']),
                           ('Duration',['Over 20 minutes','Over 20 min','Long (over 20 minutes)',
                           'Under 4 minutes','Under 4 min','Less than 4 minutes','Short (under 4 minutes)'])]:
-        if 'Apply' not in state or not g.tap(field):continue
-        state=read(field+'-choices')
-        selected=next((v for v in choices if v in state and g.tap(v)),None)
-        if selected:state=read(field+'-chosen')
-        elif 'Apply' not in state:state=g.back('close-list')
+        if not {'Apply','Upload date','Duration'}<=state:return
+        state,confirmed=filter_choice(field,choices)
+        g.report(field,'selection visible',confirmed)
+        if confirmed:applied.append(field)
+    if not applied:
+        g.report('no verified change')
+        return
     if 'Apply' in state and g.tap('Apply'):
         state=read('filter-applied',6)
         g.report('new long labels',len(g.identity()-before))
@@ -72,6 +113,7 @@ def filters():
             g.report('duration labels seconds',[60*int(m[1])+int(m[2]) for t in vals()
                 if (m:=re.fullmatch(r'(\d+):(\d\d)',t))][:8])
             g.report('age markers',[k for k in ['day ago','days ago','weeks ago','months ago','years ago'] if any(k in v for v in vals())])
+            card_stats()
             if not page and state and not state&guard:
                 g.swipe()
                 state=read('filtered-next')
@@ -155,7 +197,9 @@ def player():
 
 def run():
     g.w,g.h=map(int,re.findall(r'(\d+)x(\d+)',g.sh('wm','size'))[-1])
-    for task in [filters,empty,channel,settings,discover,player,g.shorts]:
+    import sys
+    tasks=[filters,empty] if '--search-only' in sys.argv else [filters,empty,channel,settings,discover,player,g.shorts]
+    for task in tasks:
         g.report('begin',task.__name__)
         try:task()
         except (ValueError,subprocess.SubprocessError) as exc:g.report('failed',task.__name__,type(exc).__name__)
