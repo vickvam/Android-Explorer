@@ -32,3 +32,16 @@ class ReadOnlyTests(unittest.TestCase):
     def test_external(self,sh,_):
         self.assertFalse(guest.tap('Search'))
         sh.assert_not_called()
+
+class WindowTests(unittest.TestCase):
+    @patch.object(guest,'screen',[Element('node',package=guest.APP)])
+    @patch.object(guest,'sh')
+    def test_popup(self,sh):
+        sh.side_effect=['mCurrentFocus=Window{abc PopupWindow:987}', 'topResumedActivity=ActivityRecord{a u0 '+guest.APP+'/Home}']
+        self.assertTrue(guest.foreground())
+        sh.side_effect=['mCurrentFocus=Window{abc PopupWindow:987}', 'topResumedActivity=ActivityRecord{a u0 unrelated/App}']
+        self.assertFalse(guest.foreground())
+
+    @patch.object(guest,'sh',return_value='mCurrentFocus=Window{abc u0 android/Other}')
+    def test_elsewhere(self,sh):
+        self.assertFalse(guest.foreground())
