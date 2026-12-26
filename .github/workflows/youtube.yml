@@ -119,7 +119,11 @@ jobs:
           MENUS_ONLY: ${{ inputs.menus_only }}
         run: |
           if [[ "$REMAINING" == true ]]; then
-            python3 -u checks/remaining.py
+            if [[ "$SEARCH_ONLY" == true ]]; then
+              python3 -u checks/remaining.py --search-only
+            else
+              python3 -u checks/remaining.py
+            fi
           elif [[ "$CATALOG" == true ]]; then
             python3 -u checks/catalog.py
           elif [[ "$SEARCH_ONLY" == true ]]; then
