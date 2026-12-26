@@ -1,0 +1,6 @@
+*.apk
+*.apks
+results/
+*.7z
+__pycache__/
+.env
