@@ -1,6 +1,11 @@
 name: YouTube 21.51.370 guest navigation
 on:
   workflow_dispatch:
+    inputs:
+      menus_only:
+        type: boolean
+        description: Hanya pencarian dan menu tanpa membuka video atau Shorts
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -95,4 +100,11 @@ jobs:
           adb shell pm set-permission-flags com.google.android.youtube android.permission.POST_NOTIFICATIONS user-set || true
       - name: Explore guest screens and measure playback
         timeout-minutes: 15
-        run: python3 -u checks/guest.py
+        env:
+          MENUS_ONLY: ${{ inputs.menus_only }}
+        run: |
+          if [[ "$MENUS_ONLY" == true ]]; then
+            python3 -u checks/guest.py --menus-only
+          else
+            python3 -u checks/guest.py
+          fi
