@@ -2,6 +2,10 @@ name: YouTube 21.51.370 guest navigation
 on:
   workflow_dispatch:
     inputs:
+      search_only:
+        type: boolean
+        description: Fokus pencarian dan filter saja
+        default: false
       menus_only:
         type: boolean
         description: Hanya pencarian dan menu tanpa membuka video atau Shorts
@@ -101,9 +105,12 @@ jobs:
       - name: Explore guest screens and measure playback
         timeout-minutes: 15
         env:
+          SEARCH_ONLY: ${{ inputs.search_only }}
           MENUS_ONLY: ${{ inputs.menus_only }}
         run: |
-          if [[ "$MENUS_ONLY" == true ]]; then
+          if [[ "$SEARCH_ONLY" == true ]]; then
+            python3 -u checks/guest.py --search-only
+          elif [[ "$MENUS_ONLY" == true ]]; then
             python3 -u checks/guest.py --menus-only
           else
             python3 -u checks/guest.py
