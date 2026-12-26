@@ -133,9 +133,20 @@ def sample(tag):
 
 def search():
     start()
-    if not tap('Search',lambda x,y:y<.28):return
-    snapshot('search-open')
-    if not any(n.get('class','').endswith('EditText') and n.get('focused')=='true' for n in screen) or not foreground():
+    def icon():
+        return next((point(n) for n in screen if 'Search' in values(n) and point(n) and point(n)[1]<.28*h),None)
+    for attempt in range(3):
+        previous_icon=icon()
+        snapshot('check-search-position',3)
+        if not previous_icon or previous_icon!=icon():
+            continue
+        if not tap('Search',lambda x,y:y<.28):return
+        state=snapshot('search-open',3)
+        if 'Sign in to confirm' in state:return
+        if any(n.get('class','').endswith('EditText') and n.get('focused')=='true' for n in screen) and foreground():
+            break
+        if 'Navigate up' in state:back('restore-home')
+    else:
         report('no focused search field');return
     sh('input','text','nasa%searth')
     snapshot('type-query')
@@ -255,7 +266,7 @@ def guest():
 if __name__=='__main__':
     w,h=map(int,re.findall(r'(\d+)x(\d+)',sh('wm','size'))[-1])
     import sys
-    tasks=(search,guest) if '--menus-only' in sys.argv else (search,watch,shorts,guest)
+    tasks=(search,) if '--search-only' in sys.argv else (search,guest) if '--menus-only' in sys.argv else (search,watch,shorts,guest)
     for action in tasks:
         try:action()
         except (subprocess.SubprocessError,ET.ParseError,ValueError) as exc:
