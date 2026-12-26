@@ -7,7 +7,8 @@ from xml.etree import ElementTree as ET
 
 APP = 'com.google.android.youtube'
 NAMES = '''Home|Shorts|You|Subscriptions|Search|Search YouTube|Search with your voice|Back|Navigate up|Close|Cancel|Clear|Search filters|Filters|Sort by|Upload date|Duration|Type|Features|Apply|Videos|Channels|Playlists|All|Live|Recently uploaded|Unwatched|Sign in|Settings|General|Notifications|Time management|Playback|Captions|Accessibility|Video quality preferences|About|App version|Help|History|Downloads|Play|Pause|Replay|Full screen|Enter full screen|Exit full screen|Next video|Previous video|Comments|Top|Newest|Sort comments|Replies|Add a comment|Comments are turned off|Comments are disabled|Description|Show more|Show less|Share|Subscribe|Like|Dislike|Save|Remix|More options|More actions|Quality|Playback speed|Loop video|Additional settings|Audio track|Watch later|More videos|Related|Try again|Retry|No connection|Something went wrong|Connect to the internet|Video unavailable|This video is unavailable|Sign in to confirm|Sign in to confirm you’re not a bot|Sign in to confirm you're not a bot|Learn more|No results found|Try searching to get started|Allow|Not now|Skip ad|Sponsored|Ad|Accessibility player|Hide player controls|Appearance|Location|Double-tap to seek|Watch on TV|Open source licenses|NASA|nasa|NASA Earth|nasa earth|Me at the zoo'''.split('|')
-ACTIONS = set('Search|Search filters|Filters|Videos|Channels|Shorts|You|Subscriptions|Settings|Accessibility|More options|More actions|Comments|Description|Full screen|Enter full screen|Play|Pause|Quality|Playback speed|Notifications|Time management|General|About|Video quality preferences|Playback|All|Show more|Navigate up|Close'.split('|'))
+NAMES += ['Relevance','View count','Rating','Upload date','Any time','Last hour','Today','This week','This month','This year','Video','Channel','Playlist','Movie','Under 4 minutes','Over 20 minutes','4K','HD','Creative Commons','360°','Subtitles/CC','Reset','Done','Search filter','Search filters','Filter','Sort by','Date uploaded','No videos available','Go to downloads','Try searching','Try again later','Check your connection','Video is unavailable','You’re offline','You are offline','An error occurred','No notifications yet','Manage notifications','Turn on notifications','Never miss a thing','Watch history','Get YouTube Premium','Incognito','Your videos','Your clips','Your data in YouTube','Account','Language','App language','Open source licenses','Audio','Data saving','Time watched','Data usage','Mobile networks','Wi-Fi','Higher picture quality','Auto','Data saver','Link with TV code','Remind me to take a break','Sleep timer','Help & feedback','Send feedback','Search history','Try experimental new features','Manage all history','Library','Sign in to YouTube','Choose a theme','Use device theme','Dark theme','Light theme','Dark','Light','United States','10 seconds','5 seconds','15 seconds','20 seconds','30 seconds','60 seconds']
+ACTIONS = set('Appearance|Double-tap to seek|Search|Search filters|Filters|Videos|Channels|Shorts|You|Subscriptions|Settings|Accessibility|More options|More actions|Comments|Description|Full screen|Enter full screen|Play|Pause|Quality|Playback speed|Notifications|Time management|General|About|Video quality preferences|Playback|All|Show more|Navigate up|Close'.split('|'))
 screen = []
 w,h = 1080,1920
 previous = None
@@ -24,7 +25,13 @@ def report(*args):
 def foreground():
     focused=[line for line in sh('dumpsys','window').splitlines() if 'mCurrentFocus=' in line]
     if focused:
-        return APP+'/' in focused[0]
+        if APP+'/' in focused[0]:
+            return True
+        # Android labels a focused popup with its window type, without an activity name.
+        if 'PopupWindow' not in focused[0] or not screen:
+            return False
+        if any(n.get('package')!=APP for n in screen):
+            return False
     return any(APP+'/' in line for line in sh('dumpsys','activity','activities').splitlines()
                if 'topResumedActivity=' in line)
 
@@ -134,13 +141,26 @@ def search():
     snapshot('type-query')
     if not foreground():return
     sh('input','keyevent',66)
-    state=snapshot('results',6)
+    state=snapshot('results',8)
+    if '#loading' in state:
+        state=snapshot('results-settled',6)
+    if screen and 'Sign in to confirm' not in state:
+        before=identity()
+        swipe()
+        state=snapshot('results-before-filter')
+        report('changed long labels after swipe',len(identity()-before))
+        swipe(False)
+        state=snapshot('results-top')
     if not screen or 'Sign in to confirm' in state:return
     if tap('Search filters') or tap('Filters') or tap('More options',lambda x,y:y<.15 and x>.8):
         opts=snapshot('search-options')
         if 'Search filters' in opts and 'Sort by' not in opts and tap('Search filters'):
             snapshot('filters')
+        if 'Search filters' in opts and 'Sort by' not in opts and any(n.get('text')=='Cancel' for n in screen):
+            report('filter dialog has cancel')
         state=back('after-options')
+        if 'Search filters' in state and 'Home' not in state:
+            state=back('after-popup')
     if 'Videos' in state and tap('Videos',lambda x,y:y<.35):
         state=snapshot('videos',3)
     if 'Channels' in state and tap('Channels',lambda x,y:y<.35):
@@ -221,6 +241,12 @@ def guest():
             for option in ("General","Accessibility","Time management","Playback","Watch on TV","Notifications","Video quality preferences","About"):
                 if tap(option):
                     snapshot("category-"+option)
+                    if option=='General':
+                        for label in ('Appearance','Double-tap to seek'):
+                            if tap(label):
+                                snapshot('inspect-'+label)
+                                current=back('general-back')
+                                if 'General' not in current:break
                     back("settings-back")
             back("return-profile")
         swipe()
@@ -228,7 +254,9 @@ def guest():
 
 if __name__=='__main__':
     w,h=map(int,re.findall(r'(\d+)x(\d+)',sh('wm','size'))[-1])
-    for action in (search,watch,shorts,guest):
+    import sys
+    tasks=(search,guest) if '--menus-only' in sys.argv else (search,watch,shorts,guest)
+    for action in tasks:
         try:action()
         except (subprocess.SubprocessError,ET.ParseError,ValueError) as exc:
             report(action.__name__,'interrupted',type(exc).__name__)
