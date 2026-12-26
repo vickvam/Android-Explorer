@@ -103,17 +103,18 @@ jobs:
           app = 'com.google.android.youtube'
           tabs = ['Home','Search','Subscriptions','You','Settings','History','Downloads','Library','Playlists','Sign in','Shorts','Notifications','Help & feedback','General','Accessibility','Try again','Retry','No connection','Explore','Search YouTube']
           tabs += ['Autoplay','Playback','Video quality preferences','Captions','About','Data saving','Watch on TV','Connected apps','Purchases and memberships','Your data in YouTube','Privacy','Terms of Service','Clear watch history','Turn on notifications','Sign in to YouTube','Try searching to get started','Account','Back','Navigate up','Search with your voice','Incognito','Something went wrong','Get YouTube Premium','Help','Send feedback','Your videos','Your clips','Manage all history','Playbacks','Notifications and activity','Time watched','Appearance','Location','App language','Restricted Mode','Unavailable','Network','Connect to the internet','No internet connection']
+          tabs += ['Ambient mode','Stable volume','Double-tap to seek','Zoom to fill screen','Picture-in-picture','Always show progress bar','Show in-feed previews','Playback in feeds','Audio track','Autoplay next video','Video previews','Subtitles','Show captions','Caption size and style','Accessibility player','Hide player controls','Link with TV code','Connect to a TV','Link with Wi-Fi','Watch on TV','Video quality on mobile networks','Video quality on Wi-Fi','Languages','Preferred languages','Dark theme','Remind me to take a break','Remind me when it’s bedtime','Privacy policy','YouTube Terms of Service','App version','Open source licenses','Digital wellbeing','Time management','Parent settings','Experimental features','Your preferences','Language','Manage notifications','Storage','YouTube Premium','Manage all history','Billing & payments','Connected apps','Live chat','Purchases and memberships','Try experimental new features','Subscriptions','Activity','Privacy and data','Your family','About','Content preferences','Reduce motion','Use device theme','Account settings','Video quality','Captions style','Screen time','Screen time management','Notifications are off','Mobile data usage','Network preferences']
           adb('shell','monkey','-p',app,'-c','android.intent.category.LAUNCHER','1')
           time.sleep(8)
           def observe():
               screen=capture(app)
               if not screen:
                   raise SystemExit('No accessible screen in target package')
-              labels=screen[0]
+              labels=screen[0].copy()
               for node in ET.fromstring(adb('exec-out','cat','/sdcard/page.xml')).iter('node'):
                   if node.get('package')==app:
                       labels.extend([node.get('content-desc'),node.get('text')])
-              print('Visible controls:',[x for x in tabs if x in labels], 'label count:',len(labels))
+              print('Visible controls:',[x for x in dict.fromkeys(tabs) if x in labels], 'known controls:',len(set(tabs).intersection(labels)))
               return labels
           def tap(label):
               import re
@@ -140,6 +141,33 @@ jobs:
                       if 'Home' not in labels and 'Search' not in labels:
                           adb('shell','input','keyevent',4)
                           labels=observe()
-          if 'General' in labels and 'Settings' not in labels:
-              print('Settings menu detected')
+          if 'General' in labels and 'Navigate up' in labels:
+              adb('shell','input','keyevent',4)
+              labels=observe()
+          def examine(name):
+              if name not in labels or not tap(name):
+                  return False
+              sub=observe()
+              if 'Navigate up' in sub and 'General' not in sub:
+                  adb('shell','input','keyevent',4)
+                  time.sleep(1)
+              return True
+          seen=set()
+          for page in range(3):
+              if 'Settings' not in labels or 'Navigate up' not in labels:
+                  break
+              for name in ('Playback','Accessibility','Video quality preferences','Data saving','Autoplay','Time management','Languages','About','Watch on TV','Notifications'):
+                  if name not in seen and examine(name):
+                      seen.add(name)
+                      labels=observe()
+                      if 'Settings' not in labels or 'Navigate up' not in labels:
+                          break
+              if 'Settings' not in labels or 'Navigate up' not in labels or page==2:
+                  break
+              import re
+              w,h=map(int,re.findall(r'(\d+)x(\d+)',adb('shell','wm','size').decode())[-1])
+              adb('shell','input','swipe',w//2,int(h*.78),w//2,int(h*.27),550)
+              time.sleep(1)
+              labels=observe()
+          print('Checked categories:',sorted(seen))
           PYTHON
