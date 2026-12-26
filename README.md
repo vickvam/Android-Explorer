@@ -21,6 +21,25 @@ Gunakan alur khusus ini hanya untuk YouTube 21.51.370 yang cocok dengan SHA-256 
 3. Buka **explore → Explore guest screens and measure playback** dan cari `PROBE`. Periksa hasil per langkah walaupun job berwarna hijau.
 4. Hapus secret sementara dan batasi kembali akses sumber setelah pengujian. Workflow ini tidak mengunggah APK, tangkapan layar, rekaman, atau isi halaman.
 
+### Uji lanjutan penonton · 26 Desember 2026
+
+Buka [workflow YouTube](https://github.com/vickvam/Android-Explorer/actions/workflows/youtube.yml) dan pilih **Run workflow**. Gunakan APK dan secret sementara seperti petunjuk di atas. Mode lanjutan tidak membutuhkan login Google.
+
+| Tujuan | Pilihan |
+| --- | --- |
+| Bahasa, pengingat dan pemutaran di feed | Centang **Hanya setelan bahasa, pengingat dan feed**. Opsi ini didahulukan. |
+| Filter dan pencarian tanpa hasil | Centang **Uji lanjutan penonton tanpa akun** dan **Fokus pencarian dan filter saja**. |
+| Pemeriksaan penonton lengkap | Centang **Uji lanjutan penonton tanpa akun**. Hapus centang pembatasan pencarian serta menu. Biarkan opsi lain nonaktif. |
+
+Mode lanjutan didahulukan dari katalog. Saat pembatasan menu aktif, mode lanjutan hanya menguji pencarian. Gunakan mode lanjutan untuk menghindari pemeriksaan katalog lama yang mencakup halaman kreator dan pembelian. Workflow hanya berjalan manual.
+
+- `selection visible` memeriksa nilai pilihan setelah dialog kembali. Periksa juga umur dan durasi hasil yang bisa dibaca.
+- `empty-marker` melaporkan penanda hasil kosong. Tidak adanya kartu saja belum cukup untuk menyatakan pencarian kosong.
+- `Sign in to confirm`, `Video unavailable` dan `ERROR` menandakan alur terkait belum dapat dikonfirmasi. Jangan memasukkan informasi login pribadi ke runner.
+- Perubahan aksesibilitas berlangsung di emulator sementara. Skrip tidak menyimpan tangkapan layar sebagai artefak dan tidak memublikasikan alamat sumber APK.
+
+Untuk menguji skrip lokal, jalankan `python3 -m unittest test_explore checks.test_guest` dan `python3 checks/test_remaining.py`.
+
 ### Cara membaca bukti pengujian
 
 | Penanda log | Makna dan batasnya |
