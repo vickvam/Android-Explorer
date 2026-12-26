@@ -1,8 +1,5 @@
 name: YouTube 21.51.370 guest navigation
 on:
-  push:
-    branches: [main]
-    paths: ['checks/remaining.py']
   workflow_dispatch:
     inputs:
       remaining:
@@ -116,7 +113,7 @@ jobs:
       - name: Explore guest screens and measure playback
         timeout-minutes: 15
         env:
-          REMAINING: ${{ github.event_name == 'push' || inputs.remaining }}
+          REMAINING: ${{ inputs.remaining }}
           CATALOG: ${{ inputs.catalog }}
           SEARCH_ONLY: ${{ inputs.search_only }}
           MENUS_ONLY: ${{ inputs.menus_only }}
