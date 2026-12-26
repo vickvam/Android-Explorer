@@ -32,6 +32,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest -v test_explore checks.test_guest
+      - run: python3 checks/test_remaining.py
       - name: Verify matching build before launching emulator
         env:
           DOWNLOAD: ${{ secrets.YOUTUBE_APK_URL }}
@@ -119,7 +120,7 @@ jobs:
           MENUS_ONLY: ${{ inputs.menus_only }}
         run: |
           if [[ "$REMAINING" == true ]]; then
-            if [[ "$SEARCH_ONLY" == true ]]; then
+            if [[ "$SEARCH_ONLY" == true || "$MENUS_ONLY" == true ]]; then
               python3 -u checks/remaining.py --search-only
             else
               python3 -u checks/remaining.py
