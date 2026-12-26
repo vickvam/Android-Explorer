@@ -1,0 +1,107 @@
+name: YouTube 21.51.370 guest navigation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/youtube.yml']
+permissions:
+  contents: read
+concurrency:
+  group: explorer-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  explore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest -v
+      - name: Verify public build before launching emulator
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fSL --proto '=https' --max-time 180 --max-filesize 213759873 -o guest.apk 'https://d.apkpure.com/b/APK/com.google.android.youtube?versionCode=1561325216'
+          echo 'e1a6f4324d2ba6cdf60a21c3e0d0892f8eecce79a1549b351a3e1c88b546534e  guest.apk' | sha256sum -c -
+      - name: Siapkan emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+      - name: Android 34
+        run: |
+          sdkmanager 'system-images;android-34;google_apis;x86_64' 'build-tools;34.0.0' emulator
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force -n test -p "$ANDROID_AVD_HOME/test.avd" -k 'system-images;android-34;google_apis;x86_64' --device pixel_5 <<< no
+          test -s "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/test.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/test.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx test
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 2048 > "$RUNNER_TEMP/boot.log" 2>&1 &
+          pid=$!
+          for i in {1..100}; do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              tail -50 "$RUNNER_TEMP/boot.log"
+              exit 1
+            fi
+            if timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            if (( i % 10 == 0 )); then adb devices; tail -3 "$RUNNER_TEMP/boot.log"; fi
+            if (( i == 100 )); then exit 1; fi
+            sleep 3
+          done
+          adb shell input keyevent 82
+      - name: Install verified build
+        run: |
+          file="$RUNNER_TEMP/guest.apk"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$file"
+          adb install -r "$file"
+          rm "$file"
+          adb shell pm revoke com.google.android.youtube android.permission.POST_NOTIFICATIONS || true
+          adb shell pm set-permission-flags com.google.android.youtube android.permission.POST_NOTIFICATIONS user-set || true
+      - name: Guest navigation without media playback or screenshot uploads
+        run: |
+          python3 - <<'PYTHON'
+          from explore import adb, capture
+          import time
+
+          app = 'com.google.android.youtube'
+          tabs = ['Home','Search','Subscriptions','You','Settings','History','Downloads','Library','Playlists','Sign in','Shorts','Notifications','Help & feedback','General','Accessibility','Try again','Retry','No connection','Explore','Search YouTube']
+          adb('shell','monkey','-p',app,'-c','android.intent.category.LAUNCHER','1')
+          time.sleep(8)
+          def observe():
+              screen=capture(app)
+              if not screen:
+                  raise SystemExit('No accessible screen in target package')
+              labels=screen[0]
+              print('Visible controls:',[x for x in tabs if x in labels], 'label count:',len(labels))
+              return labels
+          def tap(label):
+              import xml.etree.ElementTree as ET
+              import re
+              root=ET.fromstring(adb('exec-out','cat','/sdcard/page.xml'))
+              for node in root.iter('node'):
+                  a=node.attrib
+                  if a.get('package')!=app or a.get('enabled')!='true':continue
+                  if label not in (a.get('content-desc'), a.get('text')):continue
+                  if a.get('class','').endswith('EditText'):continue
+                  l,t,r,b=map(int,re.findall(r'-?\d+',a['bounds']))
+                  if 0<=l<r and 0<=t<b:
+                      print('Checking',label)
+                      adb('shell','input','tap',(l+r)//2,(t+b)//2)
+                      time.sleep(2)
+                      return True
+              return False
+          labels=observe()
+          for tab in ('Search','Subscriptions','You','Settings','General'):
+              if tab in labels and tap(tab):
+                  labels=observe()
+                  if tab=='Search':
+                      adb('shell','input','keyevent',4)
+                      labels=observe()
+                      if 'Home' not in labels and 'Search' not in labels:
+                          adb('shell','input','keyevent',4)
+                          labels=observe()
+          PYTHON
