@@ -1,0 +1,164 @@
+"""Viewer checks on a fresh guest emulator. Never print screen text or identifiers."""
+import re
+import subprocess
+import guest as g
+import catalog as c
+
+labels = ('Apply|This year|This month|This week|Over 20 minutes|Under 4 minutes|'
+          'Less than 4 minutes|4–20 minutes|Over 20 min|Under 4 min|'
+          'Long (over 20 minutes)|Short (under 4 minutes)|Search channel|'
+          'Explore|Playback in feeds|App language|Language|Languages|'
+          'Remind me to take a break|Remind me when it’s bedtime|'
+          'Accessibility player|Hide player controls|Off|Always on|Wi-Fi only|'
+          'Restricted Mode|No results|Try different keywords|Search this channel|'
+          'After 3 seconds|After 5 seconds|After 10 seconds|After 30 seconds|'
+          'Never|Default|English|English (United States)|1.5x|1.5|'
+          'Show transcript|Chapters|Sound|View sound|Sound page').split('|')
+g.NAMES.extend(labels)
+g.ACTIONS.update(labels)
+g.ACTIONS.update(['Upload date','Duration','Search filter','Search filters','More options'])
+guard=c.GUARD | {'Ad','Sponsored','Skip ad','Sign in to confirm'}
+read=c.read
+
+def vals():
+    return [v.casefold() for n in g.screen for v in g.values(n)]
+
+def enter(query,tag):
+    if not g.foreground() or not any(n.get('class','').endswith('EditText') and
+            n.get('focused')=='true' for n in g.screen):
+        g.report(tag,'no focused input')
+        return set()
+    g.sh('input','text',query)
+    g.sh('input','keyevent',66)
+    return read(tag,5)
+
+def search(query):
+    g.start()
+    state=read('stable',3)
+    if state&guard or not g.tap('Search',lambda x,y:y<.25):return set()
+    state=read('search-input')
+    if state&guard:return set()
+    return enter(query,'query-result')
+
+def empty():
+    state=search('qzxvjknpwmtrzqxx581049273')
+    if not state or state&guard:return
+    read('empty-check',3)
+    for marker in ('no results','no videos found','try different','check your spelling',
+                   'try searching','fewer keywords','did you mean','showing results'):
+        if any(marker in v for v in vals()):g.report('empty-marker',marker)
+
+def filters():
+    state=search('nasa%searth')
+    if not state or state&guard:return
+    before=g.identity()
+    if not (g.tap('Search filters') or g.tap('More options',lambda x,y:x>.8 and y<.15)):return
+    state=read('options')
+    if 'Search filters' in state and 'Apply' not in state and g.tap('Search filters'):
+        state=read('filter-open')
+    if not {'Duration','Apply','Upload date'}<=state:return
+    for field,choices in [('Upload date',['This year','This month','This week']),
+                          ('Duration',['Over 20 minutes','Over 20 min','Long (over 20 minutes)',
+                          'Under 4 minutes','Under 4 min','Less than 4 minutes','Short (under 4 minutes)'])]:
+        if 'Apply' not in state or not g.tap(field):continue
+        state=read(field+'-choices')
+        selected=next((v for v in choices if v in state and g.tap(v)),None)
+        if selected:state=read(field+'-chosen')
+        elif 'Apply' not in state:state=g.back('close-list')
+    if 'Apply' in state and g.tap('Apply'):
+        state=read('filter-applied',6)
+        g.report('new long labels',len(g.identity()-before))
+        for page in range(2):
+            g.report('duration labels seconds',[60*int(m[1])+int(m[2]) for t in vals()
+                if (m:=re.fullmatch(r'(\d+):(\d\d)',t))][:8])
+            g.report('age markers',[k for k in ['day ago','days ago','weeks ago','months ago','years ago'] if any(k in v for v in vals())])
+            if not page and state and not state&guard:
+                g.swipe()
+                state=read('filtered-next')
+
+def channel():
+    g.sh('am','force-stop',g.APP)
+    g.sh('am','start','-W','-a','android.intent.action.VIEW','-d','https://www.youtube.com/@NASA','-p',g.APP)
+    state=read('public-channel',6)
+    if not any('nasa' in v for v in vals()) or state&guard:return
+    prev=g.identity()
+    for name in ['Videos','Popular','Oldest','Latest']:
+        if name not in state or not g.tap(name,lambda x,y:.06<y<.88):continue
+        state=read('sort-'+name,4)
+        if not state or state&guard:return
+        labels_now=g.identity()
+        if name!='Videos':g.report('changed labels',len(labels_now-prev))
+        prev=labels_now
+        g.report('sort-selected',[k for k in ['Latest','Oldest','Popular'] if any(
+            any(k==v or v.startswith(k+', selected') for v in g.values(n)) and
+            (n.get('selected')=='true' or n.get('checked')=='true' or any(', selected' in v for v in g.values(n))) for n in g.screen)])
+    if any(g.tap(k,lambda x,y:y<.25) for k in ['Search channel','Search this channel','Search']):
+        state=read('channel-search')
+        if state and not state&guard:
+            enter('mars','channel-mars')
+            g.report('result-markers',[(k,sum(k in v for v in vals())) for k in ['nasa','mars']])
+
+def settings():
+    g.start()
+    read('settled')
+    if not g.tap('You',lambda x,y:y>.72):return
+    read('profile')
+    if not g.tap('Settings',lambda x,y:y<.27):return
+    state=read('categories')
+    for page,options in [('General',['Playback in feeds','App language','Language']),
+                         ('Time management',['Remind me to take a break']),
+                         ('Accessibility',['Hide player controls'])]:
+        if page not in state or not g.tap(page):continue
+        state=read('inspect-'+page)
+        for label in ['Restricted Mode','Accessibility player','Hide player controls','Remind me to take a break']:
+            for n in g.screen:
+                if label in g.values(n):g.report(label,'enabled',n.get('enabled')=='true','checked',n.get('checked')=='true')
+        if page=='Accessibility' and 'Accessibility player' in state and 'Hide player controls' in state:
+            # Only change the local preference on this ephemeral emulator if disabled.
+            if any('Hide player controls' in g.values(n) and n.get('enabled')=='false' for n in g.screen):
+                n=next((n for n in g.screen if 'Accessibility player' in g.values(n) and g.point(n)),None)
+                if n is not None and g.foreground():
+                    g.sh('input','tap',*g.point(n))
+                    state=read('local-controls')
+        for option in options:
+            if option not in state or not g.tap(option):continue
+            dialog=read('opened-'+option)
+            if 'Settings' in dialog and 'General' in dialog:break
+            if not g.foreground():
+                g.report('outside-app',option)
+                return
+            state=g.back('dismiss')
+            if 'General' in state and 'Settings' in state:break
+        if 'General' not in state or 'Settings' not in state:state=g.back('categories-return')
+
+def discover():
+    g.start()
+    state=read('home-ready')
+    if 'Explore' in state and g.tap('Explore',lambda x,y:y<.32):read('explore-menu')
+
+def player():
+    g.sh('am','force-stop',g.APP)
+    g.sh('am','start','-a','android.intent.action.VIEW','-d','https://www.youtube.com/watch?v=aqz-KE-bpKQ','-p',g.APP)
+    state=read('watch',9)
+    g.sample('watch')
+    if not state or state&guard or 'PLAYING' not in g.media()[0]:return
+    for key in ['MEDIA_PAUSE','MEDIA_PLAY']:
+        if not g.foreground():return
+        g.sh('input','keyevent','KEYCODE_'+key)
+        read(key)
+        g.sample(key)
+    if not g.foreground():return
+    g.sh('input','keyevent','KEYCODE_HOME')
+    g.sample('background')
+    g.report('youtube-pinned',any(g.APP in line and 'mode=pinned' in line for line in
+            g.sh('dumpsys','activity','activities').splitlines()))
+
+def run():
+    g.w,g.h=map(int,re.findall(r'(\d+)x(\d+)',g.sh('wm','size'))[-1])
+    for task in [filters,empty,channel,settings,discover,player,g.shorts]:
+        g.report('begin',task.__name__)
+        try:task()
+        except (ValueError,subprocess.SubprocessError) as exc:g.report('failed',task.__name__,type(exc).__name__)
+    g.sh('am','force-stop',g.APP)
+
+if __name__=='__main__':run()
