@@ -2,6 +2,10 @@ name: YouTube 21.51.370 guest navigation
 on:
   workflow_dispatch:
     inputs:
+      catalog:
+        type: boolean
+        description: Uji halaman channel, koleksi, setelan dan batas login tanpa transaksi
+        default: false
       search_only:
         type: boolean
         description: Fokus pencarian dan filter saja
@@ -105,10 +109,13 @@ jobs:
       - name: Explore guest screens and measure playback
         timeout-minutes: 15
         env:
+          CATALOG: ${{ inputs.catalog }}
           SEARCH_ONLY: ${{ inputs.search_only }}
           MENUS_ONLY: ${{ inputs.menus_only }}
         run: |
-          if [[ "$SEARCH_ONLY" == true ]]; then
+          if [[ "$CATALOG" == true ]]; then
+            python3 -u checks/catalog.py
+          elif [[ "$SEARCH_ONLY" == true ]]; then
             python3 -u checks/guest.py --search-only
           elif [[ "$MENUS_ONLY" == true ]]; then
             python3 -u checks/guest.py --menus-only
