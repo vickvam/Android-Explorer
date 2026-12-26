@@ -17,7 +17,7 @@ Perubahan skrip Python atau workflow di main menjalankan demo dengan menggulir P
 Gunakan alur khusus ini hanya untuk YouTube 21.51.370 yang cocok dengan SHA-256 di workflow. Android 14 edisi Google Play mendukung instalasi versi tersebut di atas aplikasi bawaan. Pengujian berjalan dengan jaringan aktif dan tanpa akun.
 
 1. Masukkan URL HTTPS langsung atau tautan berbagi Drive yang dapat diunduh tanpa login ke secret `YOUTUBE_APK_URL`. Jangan tempel tautan ke kode atau issue.
-2. Buka **YouTube 21.51.370 guest navigation → Run workflow → main**. Aktifkan **Fokus pencarian dan filter saja** untuk menguji pencarian secara terpisah. Pilihan ini mendapat prioritas. Secara bawaan, mode khusus menu aktif. Hapus centang **Hanya pencarian dan menu** untuk menyertakan tautan video dan Shorts, lalu tekan **Run workflow**. Ukuran, SHA-256, tanda tangan, dan versi terpasang diperiksa sebelum pengujian navigasi.
+2. Buka **YouTube 21.51.370 guest navigation → Run workflow → main**. Pilih **Uji halaman channel, koleksi, setelan dan batas login** untuk pengujian katalog. Opsi ini diprioritaskan. Jika dinonaktifkan, **Fokus pencarian dan filter saja** bisa dipilih untuk membatasi uji ke pencarian. Secara bawaan, mode khusus menu aktif. Hapus centang **Hanya pencarian dan menu** untuk menyertakan tautan video dan Shorts, lalu tekan **Run workflow**. Ukuran, SHA-256, tanda tangan, dan versi terpasang diperiksa sebelum pengujian navigasi.
 3. Buka **explore → Explore guest screens and measure playback** dan cari `PROBE`. Periksa hasil per langkah walaupun job berwarna hijau.
 4. Hapus secret sementara dan batasi kembali akses sumber setelah pengujian. Workflow ini tidak mengunggah APK, tangkapan layar, rekaman, atau isi halaman.
 
@@ -62,6 +62,10 @@ Skrip membaca UI Automator, memilih label navigasi tertentu, menggulir dan menco
 ## Pengembangan
 
 Jalankan `python3 -m unittest -v test_explore checks.test_guest` untuk tes lokal. Workflow membatasi satu job hingga 40 menit.
+
+### 0.4.0 · 26 Desember 2026 · Pratinjau
+
+Mode katalog menelusuri 15 tautan aplikasi, memeriksa navigasi dari tab Anda, dan membuka dialog setelan tanpa memilih nilai baru. Mode ini berjalan sebagai tamu. Setiap tujuan memakai peluncuran baru. Lihat label dan penanda pada layar yang terbuka untuk mendeteksi pengalihan, permintaan login, dan halaman tidak tersedia. Tautan yang diterima Android belum membuktikan bahwa daftar atau kontennya berhasil dimuat.
 
 ### 0.3.0 · 26 Desember 2026 · Pratinjau
 
